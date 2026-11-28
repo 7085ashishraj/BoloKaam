@@ -79,9 +79,11 @@ npm run build
 node scripts/smoke.mjs
 ```
 
-The automated suite contains 45 behavior/API checks. It verifies text interpretation, corrections, ambiguous dates and totals, identity selection, cancellation, session isolation, stale revisions, storage failures and lost acknowledgments. These checks do not establish real audio accuracy, customer adoption or time savings. The repository includes a GitHub Actions workflow for Docker startup and the full HTTP smoke path.
+The automated suite contains 45 behavior/API checks. It verifies text interpretation, corrections, ambiguous dates and totals, identity selection, cancellation, session isolation, stale revisions, storage failures and lost acknowledgments. These checks do not establish real audio accuracy, customer adoption or time savings.
 
-`docs/VALIDATION.md` records completed checks and the remaining manual voice, Docker and user-study work. The proposed 30% speed improvement and five-shop pilot are targets, not measured outcomes.
+[GitHub verification run](https://github.com/7085ashishraj/BoloKaam/actions/runs/46119710562) passed on 28 November 2026: 45 tests, the production build, a fresh Docker Compose startup without secrets or `.env`, and the full HTTP workflow against MongoDB. The tested implementation commit is `0640fce7185d5f9063d0e980c6e3d3ad1035e402`.
+
+`docs/VALIDATION.md` records completed checks and the remaining manual voice, phone-layout and user-study work. The proposed 30% speed improvement and five-shop pilot are targets, not measured outcomes.
 
 ## Environment variables
 
