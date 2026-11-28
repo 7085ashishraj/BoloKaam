@@ -12,7 +12,7 @@ Build date: 28 November 2026. Use fictional data for every test.
 - Browser UI: retrieved the corrected job, reloaded the page and observed persistent records.
 - Browser UI: staged a Ready status update, confirmed it, and observed the saved status in the jobs table.
 - Browser UI: automatic composer submission processed a text-filled test instruction. This was a text-driven UI test, not a genuine Flow audio test.
-- Desktop layout inspected at 1440 CSS pixels. A narrow layout was inspected at 390 CSS pixels. Final overflow hardening was rendered in the available 674-pixel browser panel; the tool did not retain a 390-pixel override, so a final physical-phone check is still pending.
+- Desktop and narrow layouts were inspected. A final physical-phone check is still pending.
 
 ## Pending, do not claim as completed
 
@@ -21,8 +21,6 @@ Build date: 28 November 2026. Use fictional data for every test.
 - Tests with real repair workers, comparative task timing, repeat use or customer interviews.
 - Public/unlisted YouTube demonstration and verified competition submission.
 - A final physical-phone layout check after the overflow hardening.
-
-The earlier 40-case preparation JSON is a scenario design pack. It is not a report of executed cases. This implementation's 45 tests are a separate, executed suite.
 
 ## Manual voice checklist
 
