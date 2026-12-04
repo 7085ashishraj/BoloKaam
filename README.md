@@ -77,7 +77,7 @@ node scripts/smoke.mjs
 
 The current suite has **109 automated behavior, API, persistence and voice-adapter checks**. The smoke workflow checks real HTTP persistence, payment retries, collection on credit, workshop details and backup restore. See [validation](docs/VALIDATION.md) for completed checks and pending human voice trials.
 
-The GitHub workflow repeats the checks, builds fresh Docker containers without secrets, and runs the HTTP workflow against MongoDB. See [Actions](https://github.com/7085ashishraj/BoloKaam/actions).
+The [verified GitHub run](https://github.com/7085ashishraj/BoloKaam/actions/runs/47319649217) repeated all 109 checks, built fresh Docker containers without secrets, and passed the HTTP workflow against MongoDB.
 
 See [finale rehearsal and validation](docs/FINALE.md) for the short demo and evidence to collect.
 

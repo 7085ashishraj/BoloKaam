@@ -22,7 +22,7 @@ Text-driven and mocked-adapter checks **do not measure speech recognition accura
 
 The submitted Round 2 baseline passed [GitHub Actions run 46119710562](https://github.com/7085ashishraj/BoloKaam/actions/runs/46119710562), including 45 tests, fresh Docker Compose startup and the HTTP workflow against MongoDB.
 
-The upgraded branch has its own container run; record the exact successful run here before calling the upgraded Docker workflow verified. Local Docker is unavailable.
+The upgrade passed [GitHub Actions run 47319649217](https://github.com/7085ashishraj/BoloKaam/actions/runs/47319649217) on 4 December 2026 for implementation commit `fb0b3fe68ef2bd5287ec138619b31e44050b12f8`. It repeated all 109 checks and the production build, built and started fresh Docker Compose containers without secrets or `.env`, and passed the extended HTTP workflow. Health and smoke logs reported `storage: mongodb`. Local Docker is unavailable; this container verification ran on GitHub.
 
 ## Pending
 
