@@ -39,6 +39,11 @@ export function numberValue(input) {
   if (/^(minus|negative|माइनस)\s+/.test(text)) return { error: 'negative' };
   if (/^-\s*\d/.test(simple(input))) return { error: 'negative' };
   const tokens = text.split(/[\s,;:]+/).filter(Boolean);
+  const digitWords=text.split(/\b(?:rupees?|rupaye|rs)\b|रुपये|रुपए/iu)[0].trim().split(/\s+/u);
+  if(digitWords.length>=2 && digitWords.length<=8 && digitWords.every(w=>
+    /^\d$/u.test(w) || (english[w]??hindi[w])>=0 && (english[w]??hindi[w])<=9)) {
+    return {value:Number(digitWords.map(w=>/^\d$/u.test(w)?w:String(english[w]??hindi[w])).join(''))};
+  }
   let total = 0, current = 0, found = false, started = false, count = 0;
   for (let i = 0; i < tokens.length; i++) {
     const word = tokens[i].replace(/[.!?]+$/, '');
@@ -67,7 +72,12 @@ export function numberValue(input) {
   return found && count < 12 ? { value: total + current } : { error: 'missing' };
 }
 export function moneyValue(input) {
-  const result = numberValue(input);
+  let text = normalize(input);
+  if (/(?<!\d)[-−]\s*(?:₹\s*)?\d|\b(?:minus|negative)\b|माइनस/iu.test(text)) return { error: 'negative' };
+  if (/\b(?:or|ya)\b|या|\d\s*[-–]\s*\d/iu.test(text)) return { error: 'ambiguous_amount' };
+  const correction = [...text.matchAll(/\b(?:actually|sorry|instead)\b|असल में/giu)].at(-1);
+  if(correction) text=text.slice(correction.index+correction[0].length).trim();
+  const result = numberValue(text);
   if (result.error) return result;
   const paise = Math.round(result.value * 100);
   if (!Number.isSafeInteger(paise) || paise < 0 || paise > 100000000) return { error: 'range' };
@@ -140,7 +150,8 @@ export const APPLIANCES = [
 export function applianceFrom(text) { return APPLIANCES.find(([, re]) => re.test(text))?.[0] ?? null; }
 export function title(text) { return normalize(text).replace(/\b\p{L}/gu, c => c.toUpperCase()); }
 export const FIELDS = {
-  customer: /\b(?:customer|customer name|name)\b|ग्राहक|नाम/giu,
+  customer: /\b(?:customer name|customer|name)\b|ग्राहक का नाम|ग्राहक|नाम/giu,
+  appliance: /\b(?:appliance|device)\b|उपकरण/giu,
   complaint: /\b(?:complaint|problem|issue)\b|समस्या|दिक्कत/giu,
   partsPaise: /\b(?:parts?(?: estimate| cost)?|spares?)\b|पार्ट्स|पार्ट|पुर्जे/giu,
   labourPaise: /\b(?:labour|labor|mazdoori|mehnat)(?: estimate| cost)?\b|मजदूरी|मेहनताना|लेबर/giu,
@@ -148,7 +159,7 @@ export const FIELDS = {
   pickupDate: /\b(?:pickup(?: date)?|pick up(?: date)?|due(?: date)?|delivery(?: date)?|promise(?:d)?(?: on| for| by)?)\b|पिकअप|तारीख|ले जाने की तारीख/giu,
   totalPaise: /\b(?:total(?: estimate)?|all inclusive)\b|कुल/giu,
 };
-export function segments(input) {
+export function fieldSpans(input) {
   const text = normalize(input);
   const labels = [];
   for (const [key, re] of Object.entries(FIELDS)) {
@@ -156,7 +167,12 @@ export function segments(input) {
     for (const match of text.matchAll(re)) labels.push({ key, index: match.index, end: match.index + match[0].length });
   }
   labels.sort((a, b) => a.index - b.index || b.end - a.end);
-  const result = {};
+  const clean=[];
+  for(const label of labels) if(!clean.length || label.index>=clean.at(-1).end) clean.push(label);
+  return clean;
+}
+export function segments(input) {
+  const text=normalize(input), labels=fieldSpans(text), result={};
   labels.forEach((label, i) => {
     const end = labels[i + 1]?.index ?? text.length;
     result[label.key] = text.slice(label.end, end).replace(/^[\s,:=]+/, '').trim();

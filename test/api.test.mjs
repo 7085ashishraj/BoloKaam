@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createApp } from '../server/app.mjs';
 import { MemoryStore } from '../server/store.mjs';
+import {createBackup} from '../shared/backup.mjs';
 
 const CREATE = 'Create a mixer repair for Seema. Motor is not running. Parts 1200, labour 200, advance 300, pickup 30 November 2026.';
 async function fixture(t, store = new MemoryStore()) {
@@ -94,4 +95,67 @@ test('malformed requests cannot bypass the current-revision requirement', async 
   const { request } = await fixture(t);
   assert.equal((await request('/api/turn', { text: CREATE, requestId: 'request-123' })).status, 400);
   assert.equal((await request('/api/turn', { text: 'x'.repeat(2000), requestId: 'request-123', expectedRevision: 0 })).status, 400);
+});
+
+test('HTTP payments are reviewed, committed and safely replayed once',async t=>{
+  const {request}=await fixture(t);
+  let state=(await request('/api/state')).data.state;
+  state=(await request('/api/turn',payload(state,CREATE))).data.state;
+  state=(await request('/api/turn',payload(state,'confirm this card'))).data.state;
+  state=(await request('/api/turn',payload(state,'Record payment 500 for BK-1001 UPI'))).data.state;
+  assert.equal(state.jobs[0].payments.length,0);
+  const body=payload(state,'confirm payment','http-payment-retry');
+  const first=await request('/api/turn',body),again=await request('/api/turn',body);
+  assert.equal(first.status,200);assert.equal(again.status,200);
+  assert.equal(again.data.state.jobs[0].payments.length,1);
+  assert.equal(again.data.result.replayed,true);
+  const reused=await request('/api/turn',{...body,text:'cancel draft'});
+  assert.equal(reused.status,409);
+  assert.equal(reused.data.state.jobs[0].payments[0].amountPaise,50000);
+});
+
+test('HTTP restore validates the file and requires explicit replacement before any change',async t=>{
+  const {request}=await fixture(t);
+  let state=(await request('/api/state')).data.state;
+  state=(await request('/api/turn',payload(state,CREATE))).data.state;
+  state=(await request('/api/turn',payload(state,'confirm this card'))).data.state;
+  const backup=createBackup(state),body={backup,requestId:'http-restore-001',expectedRevision:state.revision};
+  assert.equal((await request('/api/restore',body)).status,400);
+  assert.equal((await request('/api/state')).data.state.revision,state.revision);
+  const malformed=structuredClone(backup);malformed.workshop.jobs[0].advancePaise=999999;
+  assert.equal((await request('/api/restore',{...body,backup:malformed,confirmation:'REPLACE_WORKSHOP'})).status,400);
+  const restored=await request('/api/restore',{...body,confirmation:'REPLACE_WORKSHOP'});
+  assert.equal(restored.status,200);
+  assert.equal(restored.data.state.jobs[0].customer,'Seema');
+  const repeated=await request('/api/restore',{...body,confirmation:'REPLACE_WORKSHOP'});
+  assert.equal(repeated.status,200);assert.equal(repeated.data.result.replayed,true);
+});
+
+test('HTTP restore rejects a stale tab instead of replacing newer workshop data',async t=>{
+  const {request}=await fixture(t);
+  const initial=(await request('/api/state')).data.state,backup=createBackup(initial);
+  await request('/api/turn',payload(initial,CREATE));
+  const stale=await request('/api/restore',{backup,requestId:'restore-stale-tab',expectedRevision:initial.revision,confirmation:'REPLACE_WORKSHOP'});
+  assert.equal(stale.status,409);assert.ok(stale.data.state.draft);
+});
+
+test('HTTP workshop details persist, validate and bind the request to its payload',async t=>{
+  const {request}=await fixture(t);
+  const initial=(await request('/api/state')).data.state;
+  const profile={name:'Punjab Repair Centre',city:'Ludhiana',contact:''};
+  const body={profile,requestId:'workshop-details-001',expectedRevision:initial.revision};
+  assert.equal((await request('/api/profile',{...body,profile:{name:'X'}})).status,400);
+  const first=await request('/api/profile',body);
+  assert.equal(first.status,200);assert.deepEqual(first.data.state.profile,profile);
+  assert.equal((await request('/api/profile',body)).data.result.replayed,true);
+  assert.equal((await request('/api/profile',{...body,profile:{...profile,name:'Other shop'}})).status,409);
+  assert.deepEqual((await request('/api/state')).data.state.profile,profile);
+});
+
+test('profile and restore endpoints reject cross-origin changes and malformed envelopes',async t=>{
+  const {request}=await fixture(t);
+  for(const endpoint of ['/api/profile','/api/restore']){
+    assert.equal((await request(endpoint,{expectedRevision:0})).status,400);
+    assert.equal((await request(endpoint,{requestId:'cross-origin-request',expectedRevision:0},{Origin:'https://unrelated.example'})).status,403);
+  }
 });

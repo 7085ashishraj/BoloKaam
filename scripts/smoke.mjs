@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {createBackup} from '../shared/backup.mjs';
+import {ledgerTotals} from '../shared/ledger.mjs';
 const base = process.env.APP_URL || 'http://127.0.0.1:3000';
 let cookie = '';
 async function api(path, body) {
@@ -37,6 +39,35 @@ assert.equal(outcome.result.replayed, true);
 outcome = await api('/api/turn', command(outcome.state, 'Find job BK-1001'));
 assert.deepEqual(outcome.result.view, ['BK-1001']);
 assert.match(outcome.result.message, /900/);
+state=outcome.state;
+state=(await api('/api/turn',command(state,'Record payment 500 rupees for BK-1001 UPI'))).state;
+assert.equal(state.jobs[0].payments.length,0);
+const payment=command(state,'confirm payment');
+outcome=await api('/api/turn',payment);
+assert.equal(outcome.state.jobs[0].payments.length,1);
+assert.deepEqual(ledgerTotals(outcome.state.jobs[0]),{estimate:120000,paid:80000,balance:40000});
+outcome=await api('/api/turn',payment);
+assert.equal(outcome.result.replayed,true);
+assert.equal(outcome.state.jobs[0].payments.length,1);
+state=(await api('/api/turn',command(outcome.state,'Mark BK-1001 collected'))).state;
+assert.equal(state.draft.issues.collection,'unpaid');
+state=(await api('/api/turn',command(state,'Collect with unpaid balance on credit'))).state;
+state=(await api('/api/turn',command(state,'confirm this card'))).state;
+assert.equal(state.jobs[0].status,'Collected');
+assert.equal(ledgerTotals(state.jobs[0]).balance,40000);
+state=(await api('/api/profile',{profile:{name:'BoloKaam Test Workshop',city:'Ludhiana',contact:''},
+  requestId:crypto.randomUUID(),expectedRevision:state.revision})).state;
+const backup=createBackup(state);
+const restore={backup,requestId:crypto.randomUUID(),expectedRevision:state.revision,confirmation:'REPLACE_WORKSHOP'};
+outcome=await api('/api/restore',restore);
+assert.equal(outcome.state.jobs[0].payments.length,1);
+assert.equal(outcome.state.jobs[0].status,'Collected');
+assert.equal(outcome.state.profile.name,'BoloKaam Test Workshop');
+assert.equal(ledgerTotals(outcome.state.jobs[0]).balance,40000);
+outcome=await api('/api/restore',restore);
+assert.equal(outcome.result.replayed,true);
 console.log(JSON.stringify({ result: 'passed', app: 'BoloKaam', storage: health.storage,
-  checks: ['main screen', 'no API keys', 'create draft', 'correct amount', 'confirm', 'retry without duplicate', 'retrieve saved values'],
+  checks: ['main screen', 'no API keys', 'create draft', 'correct amount', 'confirm', 'retry without duplicate',
+    'retrieve saved values','received payment ledger','payment retry without duplicate','unpaid collection guard',
+    'explicit collection on credit','workshop details','backup restore with payments','restore retry receipt'],
   input: 'synthetic text; not an audio accuracy test' }, null, 2));

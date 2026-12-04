@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { applyTurn } from '../shared/workshop.mjs';
 import { ConflictError } from './store.mjs';
+import { restoreBackup, BackupError } from '../shared/backup.mjs';
+import { applyProfile } from '../shared/profile.mjs';
 
 export function createApp(store, { now = () => new Date().toISOString(), rateLimit = true } = {}) {
   const app = express();
@@ -15,8 +17,9 @@ export function createApp(store, { now = () => new Date().toISOString(), rateLim
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(express.json({ limit: '16kb' }));
-  app.get('/api/health', (_req, res) => res.status(store.ready ? 200 : 503).json({ app: 'BoloKaam', ready: store.ready, storage: store.kind, apiKeysRequired: false }));
+  const commandJSON=express.json({limit:'16kb'}),backupJSON=express.json({limit:'2mb'});
+  app.use((req,res,next)=>(req.path==='/api/restore'?backupJSON:commandJSON)(req,res,next));
+  app.get('/api/health', (_req, res) => res.status(store.ready ? 200 : 503).json({ app: 'BoloKaam',version:'2.0.0',ready: store.ready, storage: store.kind, apiKeysRequired: false }));
   const limits = new Map();
   app.use('/api', (req, res, next) => {
     const raw = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('bk_workshop='))?.split('=')[1];
@@ -58,6 +61,31 @@ export function createApp(store, { now = () => new Date().toISOString(), rateLim
       res.json(outcome);
     } catch (error) { next(error); }
   });
+  app.post('/api/restore',async(req,res,next)=>{
+    const body=req.body??{};
+    if(typeof body.requestId!=='string'||!/^[a-zA-Z\d_-]{8,90}$/u.test(body.requestId)
+      || !Number.isInteger(body.expectedRevision)||body.expectedRevision<0)
+      return res.status(400).json({error:'A request ID and current workshop revision are required.'});
+    try {
+      const outcome=await store.transaction(req.workshopId,state=>{
+        if(!state.requests.some(r=>r.id===body.requestId) && state.revision!==body.expectedRevision) throw new ConflictError(state);
+        return restoreBackup(state,body.backup,{requestId:body.requestId,confirmation:body.confirmation},now());
+      });
+      res.json(outcome);
+    } catch(error){next(error);}
+  });
+  app.post('/api/profile',async(req,res,next)=>{
+    const body=req.body??{};
+    if(typeof body.requestId!=='string'||!/^[a-zA-Z\d_-]{8,90}$/u.test(body.requestId)
+      ||!Number.isInteger(body.expectedRevision)||body.expectedRevision<0)
+      return res.status(400).json({error:'A request ID and current workshop revision are required.'});
+    try{
+      const outcome=await store.transaction(req.workshopId,state=>{
+        if(!state.requests.some(r=>r.id===body.requestId)&&state.revision!==body.expectedRevision)throw new ConflictError(state);
+        return applyProfile(state,body.profile,{requestId:body.requestId},now());
+      });res.json(outcome);
+    }catch(error){next(error);}
+  });
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown API endpoint.' }));
   const dist = resolve('dist');
   if (existsSync(resolve(dist, 'index.html'))) {
@@ -67,7 +95,9 @@ export function createApp(store, { now = () => new Date().toISOString(), rateLim
     app.get('/', (_req, res) => res.status(503).type('text').send('BoloKaam: run npm run build, then npm start.'));
   }
   app.use((error, _req, res, _next) => {
-    if (error instanceof ConflictError) return res.status(409).json({ error: error.message, state: error.state });
+    if (error instanceof ConflictError || error.status===409 && error.state) return res.status(409).json({ error: error.message, state: error.state });
+    if(error instanceof BackupError) return res.status(400).json({error:error.message});
+    if(error.status===400) return res.status(400).json({error:error.message});
     if (error.type === 'entity.too.large' || error instanceof SyntaxError) return res.status(400).json({ error: 'The request could not be read.' });
     res.status(503).json({ error: 'The job could not be saved or loaded. Your input is kept. Retry when storage is available.' });
   });

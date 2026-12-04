@@ -13,9 +13,10 @@ export class FileStore {
     catch (error) { if (error.code !== 'ENOENT') throw new Error('Could not read the workshop data file.'); }
     this.ready = true;
   }
-  async read(key) { await this.queue; return structuredClone(this.data[key] ?? emptyWorkshop()); }
+  async read(key) { if(!this.ready)throw new Error('Workshop storage is not ready.');await this.queue; return structuredClone(this.data[key] ?? emptyWorkshop()); }
   transaction(key, update) {
     const operation = this.queue.then(async () => {
+      if(!this.ready)throw new Error('Workshop storage is not ready.');
       const previous = this.data[key] ?? emptyWorkshop();
       const outcome = update(structuredClone(previous));
       if (outcome.state.revision !== previous.revision) {
